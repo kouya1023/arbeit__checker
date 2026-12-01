@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { geocodeAddresses, type LatLng } from "@/lib/geocode";
+import { geocodeAddresses } from "@/lib/geocode";
+import { matchesStoreFilters, readFilterIds } from "@/lib/storeFilters";
+import IndustrySelect, { type Industry } from "../components/IndustrySelect";
+import MunicipalitySelect, { type Municipality } from "../components/MunicipalitySelect";
 import { THEME, outfit } from "../theme";
 import type { MapStore } from "./StoreMap";
 
@@ -17,11 +20,17 @@ const StoreMap = dynamic(() => import("./StoreMap"), {
   ),
 });
 
-async function loadMapStores(): Promise<{ stores: MapStore[]; failed: number }> {
+type SearchMapStore = MapStore & { industryId: number | null };
+type StoreCategory = Pick<SearchMapStore, "municipalityId" | "industryId">;
+
+const CONTROL_CLASS =
+  "min-h-10 rounded-xl bg-white px-3 py-2 text-sm font-bold text-[color:var(--foreground)]";
+
+async function loadMapStores() {
   // 住所は店舗（store.adress）から取得する
   const { data: storeRows, error } = await supabase
     .from("store")
-    .select("id, name, munisipality_id, adress")
+    .select("id, name, munisipality_id, type_of_industry_id, adress")
     .not("adress", "is", null);
   if (error) throw error;
 
@@ -30,34 +39,35 @@ async function loadMapStores(): Promise<{ stores: MapStore[]; failed: number }> 
       id: Number(row.id),
       name: row.name as string,
       municipalityId: row.munisipality_id == null ? null : Number(row.munisipality_id),
+      industryId: row.type_of_industry_id == null ? null : Number(row.type_of_industry_id),
       address: ((row.adress as string | null) ?? "").trim(),
     }))
     .filter((s) => s.address);
 
   const points = await geocodeAddresses(withAddress.map((s) => s.address));
 
-  const stores: MapStore[] = [];
-  let failed = 0;
+  const stores: SearchMapStore[] = [];
+  const failed: StoreCategory[] = [];
   for (const s of withAddress) {
     const point = points.get(s.address);
     if (point) {
       stores.push({ ...s, ...point });
     } else {
-      failed++;
+      failed.push(s);
     }
   }
   return { stores, failed };
 }
 
-type Municipality = { id: number; name: string };
-
 function MapContent() {
-  const [filterMunicipalityId, setFilterMunicipalityId] = useState(
-    useSearchParams().get("municipality") ?? "",
-  );
+  const params = useSearchParams();
+  const [municipalityIds, setMunicipalityIds] = useState(() => readFilterIds(params, "municipality"));
+  const [industryIds, setIndustryIds] = useState(() => readFilterIds(params, "industry"));
   const [municipalities, setMunicipalities] = useState<Municipality[]>([]);
-  const [allStores, setAllStores] = useState<MapStore[]>([]);
-  const [failed, setFailed] = useState(0);
+  const [industries, setIndustries] = useState<Industry[]>([]);
+  const [filterError, setFilterError] = useState(false);
+  const [allStores, setAllStores] = useState<SearchMapStore[]>([]);
+  const [failedStores, setFailedStores] = useState<StoreCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,84 +75,88 @@ function MapContent() {
     loadMapStores()
       .then((result) => {
         setAllStores(result.stores);
-        setFailed(result.failed);
+        setFailedStores(result.failed);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "店舗情報の取得に失敗しました"))
       .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    supabase
-      .from("municipality")
-      .select("id, name")
-      .order("id")
-      .then(({ data }) =>
-        setMunicipalities((data ?? []).map((m) => ({ id: Number(m.id), name: m.name as string }))),
-      );
+    async function loadFilters() {
+      const [municipalityResult, industryResult] = await Promise.all([
+        supabase.from("municipality").select("id, name").order("id"),
+        supabase.from("type_of_industry").select("id, name, description").order("id"),
+      ]);
+      setFilterError(Boolean(municipalityResult.error || industryResult.error));
+      setMunicipalities((municipalityResult.data ?? []).map((row) => ({
+        id: Number(row.id),
+        name: row.name as string,
+      })));
+      setIndustries((industryResult.data ?? []).map((row) => ({
+        id: Number(row.id),
+        name: row.name as string,
+        description: (row.description as string | null) ?? null,
+      })));
+    }
+
+    void loadFilters();
   }, []);
 
-  // 選択中の市町村の中心を求めて、地図をその市町村にズームさせる
-  const [focusResult, setFocusResult] = useState<{ name: string; point: LatLng | null } | null>(
-    null,
-  );
-  const selectedName = municipalities.find((m) => String(m.id) === filterMunicipalityId)?.name;
-  useEffect(() => {
-    if (!selectedName) return;
-    let cancelled = false;
-    const query = `沖縄県${selectedName}`;
-    geocodeAddresses([query]).then((points) => {
-      if (!cancelled) setFocusResult({ name: selectedName, point: points.get(query) ?? null });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedName]);
-
-  const focus = focusResult && focusResult.name === selectedName ? focusResult.point : null;
-
-  // 市町村で絞り込む。絞り込み結果に合わせて地図の表示範囲（ズーム）も変わる
   const stores = useMemo(
-    () =>
-      filterMunicipalityId === ""
-        ? allStores
-        : allStores.filter((s) => s.municipalityId === Number(filterMunicipalityId)),
-    [allStores, filterMunicipalityId],
+    () => allStores.filter((store) => matchesStoreFilters(store, municipalityIds, industryIds)),
+    [allStores, municipalityIds, industryIds],
   );
+  const failed = failedStores.filter((store) =>
+    matchesStoreFilters(store, municipalityIds, industryIds),
+  ).length;
 
   return (
     <div
       className={`flex h-dvh flex-col bg-[color:var(--background)] ${outfit.className}`}
       style={THEME}
     >
-      <header className="flex items-center justify-between gap-3 bg-[color:var(--secondary)] px-5 py-3 text-white">
+      <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 bg-[color:var(--secondary)] px-5 py-3 text-white">
         <Link
-          href={filterMunicipalityId ? `/?municipality=${filterMunicipalityId}` : "/"}
-          className="text-sm font-bold hover:underline">
+          href={{ pathname: "/", query: { municipality: municipalityIds, industry: industryIds } }}
+          className="text-sm font-bold hover:underline"
+        >
           ← 店舗一覧に戻る
         </Link>
-        <select
-          value={filterMunicipalityId}
-          onChange={(e) => setFilterMunicipalityId(e.target.value)}
-          aria-label="市町村で絞り込み"
-          className="rounded-full bg-white px-3 py-1 text-sm font-bold text-[color:var(--foreground)] outline-none"
-        >
-          <option value="">すべての市町村</option>
-          {municipalities.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-        <p className="text-sm font-bold">
-          {loading ? "住所を検索中..." : `${stores.length}件の店舗を表示`}
+        <div className="grid w-full grid-cols-2 gap-2 sm:w-96">
+          <MunicipalitySelect
+            multiple
+            value={municipalityIds}
+            onChange={setMunicipalityIds}
+            municipalities={municipalities}
+            allLabel="すべての市町村"
+            ariaLabel="市町村で絞り込み"
+            triggerClassName={CONTROL_CLASS}
+          />
+          <IndustrySelect
+            multiple
+            value={industryIds}
+            onChange={setIndustryIds}
+            industries={industries}
+            allLabel="すべての業種"
+            ariaLabel="業種で絞り込み"
+            triggerClassName={CONTROL_CLASS}
+          />
+        </div>
+        {filterError && <p role="status" className="w-full text-sm">絞り込み候補の一部を取得できませんでした。</p>}
+        <p role="status" className="text-sm font-bold">
+          {loading
+            ? "住所を検索中..."
+            : stores.length > 0
+              ? `${stores.length}件の店舗を表示`
+              : "条件に合う店舗のピンはありません"}
           {failed > 0 && `（位置不明 ${failed}件）`}
         </p>
       </header>
       {error ? (
         <p className="p-6 text-center text-red-700">{error}</p>
       ) : (
-        <main className="min-h-0 flex-1">
-          <StoreMap stores={stores} focus={focus} />
+        <main className="isolate min-h-0 flex-1">
+          <StoreMap stores={stores} focus={null} />
         </main>
       )}
     </div>
