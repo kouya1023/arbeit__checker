@@ -8,9 +8,11 @@ export type DropdownOption = {
   description?: string | null;
 };
 
-type Props = {
-  value: string;
-  onChange: (value: string) => void;
+export type DropdownSelection =
+  | { multiple?: false; value: string; onChange: (value: string) => void }
+  | { multiple: true; value: string[]; onChange: (value: string[]) => void };
+
+type Props = DropdownSelection & {
   options: DropdownOption[];
   ariaLabel: string;
   triggerClassName: string;
@@ -22,8 +24,6 @@ type Props = {
 };
 
 export default function DropdownSelect({
-  value,
-  onChange,
   options,
   ariaLabel,
   triggerClassName,
@@ -32,6 +32,7 @@ export default function DropdownSelect({
   allLabel,
   disabled = false,
   infoHeading = "説明",
+  ...selection
 }: Props) {
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState<DropdownOption | null>(null);
@@ -62,13 +63,22 @@ export default function DropdownSelect({
     };
   }, [open, info]);
 
-  const selected = options.find((option) => option.value === value);
-  const currentLabel = selected?.label ?? (allLabel ?? placeholder);
-  const isPlaceholder = !selected && allLabel === undefined;
+  const values = selection.multiple ? selection.value : selection.value ? [selection.value] : [];
+  const selected = options.find((option) => values.includes(option.value));
+  const currentLabel = values.length > 1
+    ? selected ? `${selected.label}ほか${values.length - 1}件` : `${values.length}件選択中`
+    : selected?.label ?? (values.length ? "1件選択中" : allLabel ?? placeholder);
+  const isPlaceholder = values.length === 0 && allLabel === undefined;
 
   function choose(next: string) {
-    onChange(next);
-    setOpen(false);
+    if (selection.multiple) {
+      selection.onChange(
+        !next ? [] : values.includes(next) ? values.filter((value) => value !== next) : [...values, next],
+      );
+    } else {
+      selection.onChange(next);
+      setOpen(false);
+    }
   }
 
   return (
@@ -97,30 +107,43 @@ export default function DropdownSelect({
             <li>
               <button
                 type="button"
-                aria-current={value === "" ? "true" : undefined}
+                aria-current={values.length === 0 ? "true" : undefined}
+                disabled={selection.multiple && values.length === 0}
                 onClick={() => choose("")}
                 className={`w-full px-4 py-2.5 text-left text-sm font-medium hover:bg-[color:var(--background)] ${
-                  value === "" ? "font-bold text-[color:var(--primary)]" : ""
+                  values.length === 0 ? "font-bold text-[color:var(--primary)]" : ""
                 }`}
               >
-                {allLabel}
+                {selection.multiple && values.length > 0 ? "選択をすべて解除" : allLabel}
               </button>
             </li>
           )}
           {options.map((option) => {
-            const isSelected = option.value === value;
+            const isSelected = values.includes(option.value);
             return (
               <li key={option.value} className="flex items-center">
-                <button
-                  type="button"
-                  aria-current={isSelected ? "true" : undefined}
-                  onClick={() => choose(option.value)}
-                  className={`min-w-0 flex-1 px-4 py-2.5 text-left text-sm font-medium hover:bg-[color:var(--background)] ${
-                    isSelected ? "font-bold text-[color:var(--primary)]" : ""
-                  }`}
-                >
-                  {option.label}
-                </button>
+                {selection.multiple ? (
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-4 py-2.5 text-sm font-medium hover:bg-[color:var(--background)]">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => choose(option.value)}
+                      className="shrink-0 accent-[color:var(--primary)]"
+                    />
+                    {option.label}
+                  </label>
+                ) : (
+                  <button
+                    type="button"
+                    aria-current={isSelected ? "true" : undefined}
+                    onClick={() => choose(option.value)}
+                    className={`min-w-0 flex-1 px-4 py-2.5 text-left text-sm font-medium hover:bg-[color:var(--background)] ${
+                      isSelected ? "font-bold text-[color:var(--primary)]" : ""
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                )}
                 {option.description && (
                   <button
                     type="button"

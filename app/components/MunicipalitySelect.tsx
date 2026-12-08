@@ -1,12 +1,10 @@
 "use client";
 
-import DropdownSelect from "./DropdownSelect";
+import DropdownSelect, { type DropdownSelection } from "./DropdownSelect";
 
 export type Municipality = { id: number; name: string };
 
-type Props = {
-  value: string;
-  onChange: (value: string) => void;
+type Props = DropdownSelection & {
   municipalities: Municipality[];
   ariaLabel: string;
   triggerClassName: string;

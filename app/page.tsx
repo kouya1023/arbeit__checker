@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type SubmitEvent } from "react";
+import { matchesStoreFilters, readFilterIds } from "@/lib/storeFilters";
 import { supabase } from "@/lib/supabase";
 import { THEME, outfit } from "./theme";
 import IndustrySelect, { type Industry } from "./components/IndustrySelect";
@@ -60,10 +61,11 @@ function HomeContent() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [search, setSearch] = useState("");
   // 地図ページから戻ってきたとき、その絞り込みを引き継ぐ
-  const [filterMunicipalityId, setFilterMunicipalityId] = useState(
-    useSearchParams().get("municipality") ?? "",
+  const params = useSearchParams();
+  const [filterMunicipalityIds, setFilterMunicipalityIds] = useState(() =>
+    readFilterIds(params, "municipality"),
   );
-  const [filterIndustryId, setFilterIndustryId] = useState("");
+  const [filterIndustryIds, setFilterIndustryIds] = useState(() => readFilterIds(params, "industry"));
   const [filterRecruiting, setFilterRecruiting] = useState("");
   const [showWriteForm, setShowWriteForm] = useState(false);
   const [stores, setStores] = useState<Store[]>([]);
@@ -187,14 +189,9 @@ function HomeContent() {
   const filtered = stores
     .filter((s) => {
       const matchesSearch = search === "" || s.name.includes(search);
-      const matchesMunicipality =
-        filterMunicipalityId === "" ||
-        s.municipalityId === Number(filterMunicipalityId);
-      const matchesIndustry =
-        filterIndustryId === "" || s.industryId === Number(filterIndustryId);
       const matchesRecruiting =
         filterRecruiting === "" || s.recruitingStatus === filterRecruiting;
-      return matchesSearch && matchesMunicipality && matchesIndustry && matchesRecruiting;
+      return matchesSearch && matchesRecruiting && matchesStoreFilters(s, filterMunicipalityIds, filterIndustryIds);
     })
     // 募集中の店舗を上位に表示（それ以外は元の並び順を維持）
     .sort((a, b) => {
@@ -340,7 +337,7 @@ function HomeContent() {
           />
           <div className="flex items-center gap-2">
             <Link
-              href={filterMunicipalityId ? `/map?municipality=${filterMunicipalityId}` : "/map"}
+              href={{ pathname: "/map", query: { municipality: filterMunicipalityIds, industry: filterIndustryIds } }}
               className="border border-white/30 text-white text-sm font-bold px-4 py-1.5 rounded-full hover:bg-white/10 transition-colors"
             >
               マップから店を探す
@@ -375,11 +372,11 @@ function HomeContent() {
           onSearchChange={setSearch}
           onSearchSubmit={handleSearchSubmit}
           municipalities={municipalities}
-          filterMunicipalityId={filterMunicipalityId}
-          onMunicipalityChange={setFilterMunicipalityId}
+          filterMunicipalityIds={filterMunicipalityIds}
+          onMunicipalityChange={setFilterMunicipalityIds}
           industries={industries}
-          filterIndustryId={filterIndustryId}
-          onIndustryChange={setFilterIndustryId}
+          filterIndustryIds={filterIndustryIds}
+          onIndustryChange={setFilterIndustryIds}
           filterRecruiting={filterRecruiting}
           onRecruitingChange={setFilterRecruiting}
         />
