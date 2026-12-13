@@ -453,10 +453,7 @@ export default function ReviewFormModal({
               )}
             </div>
             <div className="border-t border-[color:var(--border)] pt-4">
-              <p className="text-sm font-bold">ここからは任意です</p>
-              <p className="mt-1 text-xs text-[color:var(--muted-foreground)]">
-                書ける項目だけ入力してください。
-              </p>
+              <p className="text-sm font-bold">任意項目</p>
             </div>
             <div className="relative">
               <label
@@ -518,7 +515,7 @@ export default function ReviewFormModal({
             </div>
             <div>
               <label htmlFor="bad-points" className="mb-2 block text-xs font-bold text-[color:var(--muted-foreground)]">
-                良くなかったところ <RequirementBadge required={false} />
+                よくなかったところ <RequirementBadge required={false} />
               </label>
               <textarea
                 id="bad-points"
