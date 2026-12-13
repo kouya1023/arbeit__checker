@@ -10,11 +10,11 @@ type Props = {
   onSearchChange: (value: string) => void;
   onSearchSubmit: (e: SubmitEvent<HTMLFormElement>) => void;
   municipalities: Municipality[];
-  filterMunicipalityId: string;
-  onMunicipalityChange: (value: string) => void;
+  filterMunicipalityIds: string[];
+  onMunicipalityChange: (value: string[]) => void;
   industries: Industry[];
-  filterIndustryId: string;
-  onIndustryChange: (value: string) => void;
+  filterIndustryIds: string[];
+  onIndustryChange: (value: string[]) => void;
   filterRecruiting: string;
   onRecruitingChange: (value: string) => void;
 };
@@ -33,10 +33,10 @@ export default function SearchFilters({
   onSearchChange,
   onSearchSubmit,
   municipalities,
-  filterMunicipalityId,
+  filterMunicipalityIds,
   onMunicipalityChange,
   industries,
-  filterIndustryId,
+  filterIndustryIds,
   onIndustryChange,
   filterRecruiting,
   onRecruitingChange,
@@ -65,7 +65,8 @@ export default function SearchFilters({
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <MunicipalitySelect
-            value={filterMunicipalityId}
+            multiple
+            value={filterMunicipalityIds}
             onChange={onMunicipalityChange}
             municipalities={municipalities}
             allLabel="すべての市町村"
@@ -73,7 +74,8 @@ export default function SearchFilters({
             triggerClassName={CONTROL_CLASS}
           />
           <IndustrySelect
-            value={filterIndustryId}
+            multiple
+            value={filterIndustryIds}
             onChange={onIndustryChange}
             industries={industries}
             allLabel="すべての業種"
