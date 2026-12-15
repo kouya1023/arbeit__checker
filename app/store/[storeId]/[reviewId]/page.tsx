@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { formatReviewDate } from "@/lib/formatReviewDate";
 import { THEME, outfit } from "../../../theme";
 import StarRating from "../../../components/StarRating";
+import ReviewLikeButton from "../../../components/ReviewLikeButton";
 
 type ReviewDetail = {
   rating: number;
@@ -140,6 +141,7 @@ export default function ReviewDetailPage() {
               <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">求人情報とのギャップ</p>
               <p className="leading-relaxed whitespace-pre-wrap">{review.jobGap || "記載なし"}</p>
             </div>
+            <ReviewLikeButton reviewId={reviewId} />
           </div>
         )}
       </section>
