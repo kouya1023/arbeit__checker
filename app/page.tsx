@@ -190,7 +190,7 @@ function HomeContent() {
     .filter((s) => {
       const matchesSearch = search === "" || s.name.includes(search);
       const matchesRecruiting =
-        filterRecruiting === "" || s.recruitingStatus === filterRecruiting;
+        filterRecruiting === "" || (s.recruitingStatus ?? "不明") === filterRecruiting;
       return matchesSearch && matchesRecruiting && matchesStoreFilters(s, filterMunicipalityIds, filterIndustryIds);
     })
     // 募集中の店舗を上位に表示（それ以外は元の並び順を維持）
@@ -478,11 +478,7 @@ function HomeContent() {
                     <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700">
                       募集していない
                     </span>
-                  ) : (
-                    <span className="shrink-0 rounded-full bg-[color:var(--background)] px-2 py-0.5 text-xs font-bold text-[color:var(--muted-foreground)]">
-                      {s.recruitingStatus === "不明" ? "不明" : "情報なし"}
-                    </span>
-                  )}
+                  ) : null}
                 </div>
                 {s.averageRating === null ? (
                   <p className="text-sm font-bold text-[color:var(--muted-foreground)]">
