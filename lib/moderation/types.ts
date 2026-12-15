@@ -3,6 +3,8 @@
 export const MODERATION_FIELD_LABELS = {
   storeName: "店舗名",
   departmentName: "部署",
+  goodPoints: "よかったところ",
+  badPoints: "よくなかったところ",
   jobDescription: "業務内容",
   jobGap: "求人情報とのギャップ",
 } as const;
