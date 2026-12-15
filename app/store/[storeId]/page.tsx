@@ -14,7 +14,7 @@ import type { MapStore } from "../../map/StoreMap";
 // Leaflet は window を参照するため SSR しない
 const StoreMap = dynamic(() => import("../../map/StoreMap"), { ssr: false });
 
-type ReviewSummary = { id: number; rating: number; numberOfPeople: string; createdAt: string | null };
+type ReviewSummary = { id: number; rating: number; numberOfPeople: string; createdAt: string | null; likeCount: number };
 
 export default function StoreReviewListPage() {
   const params = useParams<{ storeId: string }>();
@@ -22,6 +22,7 @@ export default function StoreReviewListPage() {
 
   const [storeName, setStoreName] = useState<string | null>(null);
   const [municipalityName, setMunicipalityName] = useState<string | null>(null);
+  const [industryName, setIndustryName] = useState<string | null>(null);
   const [mapStore, setMapStore] = useState<MapStore | null>(null);
   const [reviews, setReviews] = useState<ReviewSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,10 +33,10 @@ export default function StoreReviewListPage() {
       setLoading(true);
 
       const [storeResult, reviewResult] = await Promise.all([
-        supabase.from("store").select("name, munisipality_id, adress").eq("id", storeId).maybeSingle(),
+        supabase.from("store").select("name, munisipality_id, type_of_industry_id, adress").eq("id", storeId).maybeSingle(),
         supabase
           .from("review")
-          .select("id, stage_evaluation, number_of_people, created_at")
+          .select("id, stage_evaluation, number_of_people, created_at, review_like(count)")
           .eq("store_id", storeId),
       ]);
 
@@ -56,12 +57,23 @@ export default function StoreReviewListPage() {
           .maybeSingle();
         setMunicipalityName((municipality?.name as string) ?? null);
       }
+
+      const industryId = storeResult.data?.type_of_industry_id;
+      if (industryId !== null && industryId !== undefined) {
+        const { data: industry } = await supabase
+          .from("type_of_industry")
+          .select("name")
+          .eq("id", industryId)
+          .maybeSingle();
+        setIndustryName((industry?.name as string) ?? null);
+      }
       setReviews(
         (reviewResult.data ?? []).map((row) => ({
           id: row.id as number,
           rating: Number(row.stage_evaluation) || 0,
           numberOfPeople: (row.number_of_people as string) ?? "",
           createdAt: (row.created_at as string) ?? null,
+          likeCount: (row.review_like as { count: number }[] | null)?.[0]?.count ?? 0,
         }))
       );
       setLoading(false);
@@ -95,7 +107,12 @@ export default function StoreReviewListPage() {
           <Link href="/" className="text-white/70 hover:text-white text-sm font-bold">
             ← ホームへ
           </Link>
-          <h1 className="text-white font-black text-2xl mt-2">{storeName ?? "口コミ一覧"}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <h1 className="text-white font-black text-2xl">{storeName ?? "口コミ一覧"}</h1>
+            {industryName && (
+              <span className="text-sm font-bold text-white bg-white/15 rounded-full px-3 py-1">{industryName}</span>
+            )}
+          </div>
           {storeName && (
             <a
               href={`https://jp.indeed.com/jobs?q=${encodeURIComponent(storeName)}&l=${encodeURIComponent(`沖縄県${municipalityName ?? ""}`)}`}
@@ -145,6 +162,12 @@ export default function StoreReviewListPage() {
                 </p>
                 <p className="text-xs text-[color:var(--muted-foreground)] mt-2">
                   投稿日時: {formatReviewDate(r.createdAt)}
+                </p>
+                <p className="mt-2 flex items-center gap-1 text-sm font-bold text-[color:var(--muted-foreground)]">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+                    <path d="M12 20.5C5 16 3 12.6 3 9.5 3 7 5 5 7.5 5c1.8 0 3.3 1 4.5 2.700C13.200 6 14.700 5 16.500 5 19 5 21 7 21 9.500c0 3.100-2 6.500-9 11z" />
+                  </svg>
+                  {r.likeCount}
                 </p>
               </Link>
             ))}
