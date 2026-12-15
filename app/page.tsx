@@ -67,6 +67,7 @@ function HomeContent() {
   );
   const [filterIndustryIds, setFilterIndustryIds] = useState(() => readFilterIds(params, "industry"));
   const [filterRecruiting, setFilterRecruiting] = useState("");
+  const [sortOrder, setSortOrder] = useState("default");
   const [showWriteForm, setShowWriteForm] = useState(false);
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
@@ -193,8 +194,19 @@ function HomeContent() {
         filterRecruiting === "" || s.recruitingStatus === filterRecruiting;
       return matchesSearch && matchesRecruiting && matchesStoreFilters(s, filterMunicipalityIds, filterIndustryIds);
     })
-    // 募集中の店舗を上位に表示（それ以外は元の並び順を維持）
     .sort((a, b) => {
+      if (sortOrder !== "default") {
+        // 評価なしは昇順・降順ともに末尾に置く。
+        if (a.averageRating === null) return b.averageRating === null ? 0 : 1;
+        if (b.averageRating === null) return -1;
+        if (a.averageRating !== b.averageRating) {
+          return sortOrder === "rating-desc"
+            ? b.averageRating - a.averageRating
+            : a.averageRating - b.averageRating;
+        }
+      }
+
+      // 標準表示と平均評価が同じ場合は募集中を優先する。
       const aTop = a.recruitingStatus === "募集中" ? 0 : 1;
       const bTop = b.recruitingStatus === "募集中" ? 0 : 1;
       return aTop - bTop;
@@ -441,9 +453,23 @@ function HomeContent() {
 
       {/* Store Cards */}
       <section className="max-w-6xl mx-auto px-5 pb-10 pt-6">
-        <p className="text-sm text-[color:var(--muted-foreground)] mb-5">
-          {loading ? "読み込み中..." : `${filtered.length}件の店舗`}
-        </p>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p className="text-[color:var(--muted-foreground)]">
+            {loading ? "読み込み中..." : `${filtered.length}件の店舗`}
+          </p>
+          <label className="ml-auto flex items-center gap-2">
+            並び替え
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value)}
+              className="rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] px-3 py-2 font-bold"
+            >
+              <option value="default">標準（募集中優先）</option>
+              <option value="rating-desc">評価が高い順</option>
+              <option value="rating-asc">評価が低い順</option>
+            </select>
+          </label>
+        </div>
 
         {loading ? (
           <div className="text-center py-16 text-[color:var(--muted-foreground)]">
