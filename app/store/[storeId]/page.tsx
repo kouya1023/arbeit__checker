@@ -22,6 +22,7 @@ export default function StoreReviewListPage() {
 
   const [storeName, setStoreName] = useState<string | null>(null);
   const [municipalityName, setMunicipalityName] = useState<string | null>(null);
+  const [industryName, setIndustryName] = useState<string | null>(null);
   const [mapStore, setMapStore] = useState<MapStore | null>(null);
   const [reviews, setReviews] = useState<ReviewSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +33,7 @@ export default function StoreReviewListPage() {
       setLoading(true);
 
       const [storeResult, reviewResult] = await Promise.all([
-        supabase.from("store").select("name, munisipality_id, adress").eq("id", storeId).maybeSingle(),
+        supabase.from("store").select("name, munisipality_id, type_of_industry_id, adress").eq("id", storeId).maybeSingle(),
         supabase
           .from("review")
           .select("id, stage_evaluation, number_of_people, created_at, review_like(count)")
@@ -55,6 +56,16 @@ export default function StoreReviewListPage() {
           .eq("id", municipalityId)
           .maybeSingle();
         setMunicipalityName((municipality?.name as string) ?? null);
+      }
+
+      const industryId = storeResult.data?.type_of_industry_id;
+      if (industryId !== null && industryId !== undefined) {
+        const { data: industry } = await supabase
+          .from("type_of_industry")
+          .select("name")
+          .eq("id", industryId)
+          .maybeSingle();
+        setIndustryName((industry?.name as string) ?? null);
       }
       setReviews(
         (reviewResult.data ?? []).map((row) => ({
@@ -96,7 +107,12 @@ export default function StoreReviewListPage() {
           <Link href="/" className="text-white/70 hover:text-white text-sm font-bold">
             ← 店舗一覧に戻る
           </Link>
-          <h1 className="text-white font-black text-2xl mt-2">{storeName ?? "口コミ一覧"}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <h1 className="text-white font-black text-2xl">{storeName ?? "口コミ一覧"}</h1>
+            {industryName && (
+              <span className="text-sm font-bold text-white bg-white/15 rounded-full px-3 py-1">{industryName}</span>
+            )}
+          </div>
           {storeName && (
             <a
               href={`https://jp.indeed.com/jobs?q=${encodeURIComponent(storeName)}&l=${encodeURIComponent(`沖縄県${municipalityName ?? ""}`)}`}
