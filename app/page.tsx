@@ -6,12 +6,43 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type SubmitEvent } from "react";
 import { matchesStoreFilters, readFilterIds } from "@/lib/storeFilters";
 import { supabase } from "@/lib/supabase";
+import { formatReviewDate } from "@/lib/formatReviewDate";
 import { THEME, outfit } from "./theme";
 import IndustrySelect, { type Industry } from "./components/IndustrySelect";
 import ReviewFormModal from "./components/ReviewFormModal";
 import SearchFilters from "./components/SearchFilters";
 import StarRating from "./components/StarRating";
 import type { Municipality, Store } from "./types";
+
+type TimelineReview = {
+  id: number;
+  storeId: number;
+  rating: number;
+  numberOfPeople: string;
+  jobDescription: string;
+  jobGap: string;
+  createdAt: string | null;
+};
+
+async function loadTimelineRows(): Promise<TimelineReview[]> {
+  const { data, error } = await supabase
+    .from("review")
+    .select("id, store_id, stage_evaluation, number_of_people, job_description, job_gap, created_at")
+    .order("created_at", { ascending: false, nullsFirst: false })
+    .limit(50);
+
+  if (error) throw error;
+
+  return (data ?? []).map((row) => ({
+    id: Number(row.id),
+    storeId: Number(row.store_id),
+    rating: Number(row.stage_evaluation) || 0,
+    numberOfPeople: (row.number_of_people as string) ?? "",
+    jobDescription: (row.job_description as string) ?? "",
+    jobGap: (row.job_gap as string) ?? "",
+    createdAt: (row.created_at as string) ?? null,
+  }));
+}
 
 function RequirementBadge({ required }: { required: boolean }) {
   return (
@@ -68,9 +99,16 @@ function HomeContent() {
   const [filterIndustryIds, setFilterIndustryIds] = useState(() => readFilterIds(params, "industry"));
   const [filterRecruiting, setFilterRecruiting] = useState("");
   const [showWriteForm, setShowWriteForm] = useState(false);
+  // 表示モード（デフォルトはタイムライン）
+  const [view, setView] = useState<"timeline" | "stores">("timeline");
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // タイムライン（全店舗の口コミを新しい順に）
+  const [timeline, setTimeline] = useState<TimelineReview[]>([]);
+  const [timelineLoading, setTimelineLoading] = useState(true);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
 
   const [municipalities, setMunicipalities] = useState<Municipality[]>([]);
   const [industries, setIndustries] = useState<Industry[]>([]);
@@ -104,6 +142,14 @@ function HomeContent() {
       })
       .catch((error: Error) => setError(error.message))
       .finally(() => setLoading(false));
+
+    void loadTimelineRows()
+      .then((rows) => {
+        setTimeline(rows);
+        setTimelineError(null);
+      })
+      .catch((error: Error) => setTimelineError(error.message))
+      .finally(() => setTimelineLoading(false));
 
     async function loadMunicipalities() {
       const { data } = await supabase
@@ -199,6 +245,9 @@ function HomeContent() {
       const bTop = b.recruitingStatus === "募集中" ? 0 : 1;
       return aTop - bTop;
     });
+
+  // タイムラインの店舗情報（店舗名・募集状況）引き当て用
+  const storeById = new Map(stores.map((s) => [s.id, s]));
 
   // 自分の経験に一致する求職者がいるエリア／職種の名前（マッチバナー用）
   const matchAreaNames = matchAreaIds
@@ -303,13 +352,21 @@ function HomeContent() {
   async function handlePosted() {
     setShowWriteForm(false);
     setLoading(true);
+    setTimelineLoading(true);
     try {
-      setStores(await loadStoreRows());
+      const [storeRows, timelineRows] = await Promise.all([
+        loadStoreRows(),
+        loadTimelineRows(),
+      ]);
+      setStores(storeRows);
+      setTimeline(timelineRows);
       setError(null);
+      setTimelineError(null);
     } catch (error) {
       setError(error instanceof Error ? error.message : "店舗一覧の取得に失敗しました");
     } finally {
       setLoading(false);
+      setTimelineLoading(false);
     }
   }
 
@@ -439,13 +496,113 @@ function HomeContent() {
           </div>
       )}
 
-      {/* Store Cards */}
+      {/* タイムライン / 店舗一覧 */}
       <section className="max-w-6xl mx-auto px-5 pb-10 pt-6">
-        <p className="text-sm text-[color:var(--muted-foreground)] mb-5">
-          {loading ? "読み込み中..." : `${filtered.length}件の店舗`}
-        </p>
+        <div className="mb-5 flex items-center justify-between gap-3">
+          {/* モード切り替え */}
+          <div className="inline-flex rounded-full border border-[color:var(--border)] bg-[color:var(--card)] p-1">
+            <button
+              type="button"
+              onClick={() => setView("timeline")}
+              className={`rounded-full px-4 py-1.5 text-sm font-bold transition-colors ${
+                view === "timeline"
+                  ? "bg-[color:var(--primary)] text-white"
+                  : "text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"
+              }`}
+            >
+              タイムライン
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("stores")}
+              className={`rounded-full px-4 py-1.5 text-sm font-bold transition-colors ${
+                view === "stores"
+                  ? "bg-[color:var(--primary)] text-white"
+                  : "text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"
+              }`}
+            >
+              店舗一覧
+            </button>
+          </div>
+          <p className="shrink-0 text-sm text-[color:var(--muted-foreground)]">
+            {view === "timeline"
+              ? timelineLoading
+                ? "読み込み中..."
+                : `${timeline.length}件の口コミ`
+              : loading
+                ? "読み込み中..."
+                : `${filtered.length}件の店舗`}
+          </p>
+        </div>
 
-        {loading ? (
+        {/* タイムライン */}
+        {view === "timeline" &&
+          (timelineLoading ? (
+            <div className="text-center py-16 text-[color:var(--muted-foreground)]">
+              <p className="font-semibold">読み込み中...</p>
+            </div>
+          ) : timelineError ? (
+            <div className="text-center py-16 text-[color:var(--muted-foreground)]">
+              <p className="text-4xl mb-3">⚠️</p>
+              <p className="font-semibold">データの取得に失敗しました</p>
+              <p className="text-sm mt-1">{timelineError}</p>
+            </div>
+          ) : timeline.length === 0 ? (
+            <div className="text-center py-16 text-[color:var(--muted-foreground)]">
+              <p className="text-4xl mb-3">📝</p>
+              <p className="font-semibold">まだ口コミがありません</p>
+              <p className="text-sm mt-1">最初の口コミを書いてみませんか？</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5">
+              {timeline.map((r) => {
+                const snippet = (r.jobDescription || r.jobGap || "").trim();
+                const store = storeById.get(r.storeId);
+                return (
+                  <Link
+                    key={r.id}
+                    href={`/store/${r.storeId}/${r.id}`}
+                    className="block bg-[color:var(--card)] rounded-2xl p-5 border border-[color:var(--border)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg cursor-pointer"
+                  >
+                    <div className="mb-2 flex items-start justify-between gap-2">
+                      <p className="font-bold text-lg">{store?.name ?? "店舗"}</p>
+                      {store?.recruitingStatus === "募集中" ? (
+                        <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">
+                          募集中
+                        </span>
+                      ) : store?.recruitingStatus === "募集していない" ? (
+                        <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700">
+                          募集していない
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-full bg-[color:var(--background)] px-2 py-0.5 text-xs font-bold text-[color:var(--muted-foreground)]">
+                          不明
+                        </span>
+                      )}
+                    </div>
+                    <div className="mb-2 flex items-center gap-2">
+                      <StarRating value={r.rating} />
+                      <span className="text-sm font-bold text-[color:var(--muted-foreground)]">
+                        {r.rating.toFixed(1)}
+                      </span>
+                    </div>
+                    {snippet && (
+                      <p className="mb-2 line-clamp-2 text-sm text-[color:var(--foreground)]">
+                        {snippet}
+                      </p>
+                    )}
+                    <p className="text-xs text-[color:var(--muted-foreground)]">
+                      {formatReviewDate(r.createdAt)}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+
+        {/* 店舗一覧 */}
+        {view === "stores" &&
+          (loading ? (
           <div className="text-center py-16 text-[color:var(--muted-foreground)]">
             <p className="font-semibold">読み込み中...</p>
           </div>
@@ -480,7 +637,7 @@ function HomeContent() {
                     </span>
                   ) : (
                     <span className="shrink-0 rounded-full bg-[color:var(--background)] px-2 py-0.5 text-xs font-bold text-[color:var(--muted-foreground)]">
-                      {s.recruitingStatus === "不明" ? "不明" : "情報なし"}
+                      不明
                     </span>
                   )}
                 </div>
@@ -499,7 +656,7 @@ function HomeContent() {
               </Link>
             ))}
           </div>
-        )}
+          ))}
       </section>
 
       {/* Write Form Modal */}
