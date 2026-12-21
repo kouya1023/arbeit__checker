@@ -249,6 +249,25 @@ function HomeContent() {
   // タイムラインの店舗情報（店舗名・募集状況）引き当て用
   const storeById = new Map(stores.map((s) => [s.id, s]));
 
+  // タイムラインも店舗一覧と同じ条件（検索・募集状況・市町村・業種）で絞り込む
+  const hasActiveFilter =
+    search !== "" ||
+    filterRecruiting !== "" ||
+    filterMunicipalityIds.length > 0 ||
+    filterIndustryIds.length > 0;
+  const filteredTimeline = timeline.filter((r) => {
+    const store = storeById.get(r.storeId);
+    if (!store) return !hasActiveFilter;
+    const matchesSearch = search === "" || store.name.includes(search);
+    const matchesRecruiting =
+      filterRecruiting === "" || store.recruitingStatus === filterRecruiting;
+    return (
+      matchesSearch &&
+      matchesRecruiting &&
+      matchesStoreFilters(store, filterMunicipalityIds, filterIndustryIds)
+    );
+  });
+
   // 自分の経験に一致する求職者がいるエリア／職種の名前（マッチバナー用）
   const matchAreaNames = matchAreaIds
     .map((id) => municipalities.find((m) => m.id === id)?.name)
@@ -528,7 +547,7 @@ function HomeContent() {
             {view === "timeline"
               ? timelineLoading
                 ? "読み込み中..."
-                : `${timeline.length}件の口コミ`
+                : `${filteredTimeline.length}件の口コミ`
               : loading
                 ? "読み込み中..."
                 : `${filtered.length}件の店舗`}
@@ -547,15 +566,24 @@ function HomeContent() {
               <p className="font-semibold">データの取得に失敗しました</p>
               <p className="text-sm mt-1">{timelineError}</p>
             </div>
-          ) : timeline.length === 0 ? (
+          ) : filteredTimeline.length === 0 ? (
             <div className="text-center py-16 text-[color:var(--muted-foreground)]">
-              <p className="text-4xl mb-3">📝</p>
-              <p className="font-semibold">まだ口コミがありません</p>
-              <p className="text-sm mt-1">最初の口コミを書いてみませんか？</p>
+              {timeline.length === 0 ? (
+                <>
+                  <p className="text-4xl mb-3">📝</p>
+                  <p className="font-semibold">まだ口コミがありません</p>
+                  <p className="text-sm mt-1">最初の口コミを書いてみませんか？</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-4xl mb-3">🔍</p>
+                  <p className="font-semibold">該当する口コミが見つかりませんでした</p>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5">
-              {timeline.map((r) => {
+              {filteredTimeline.map((r) => {
                 const snippet = (r.jobDescription || r.jobGap || "").trim();
                 const store = storeById.get(r.storeId);
                 return (
