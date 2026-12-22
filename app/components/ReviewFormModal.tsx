@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
+import { formatIncome, INCOME_MAX } from "@/lib/formatIncome";
 import IndustrySelect, { type Industry } from "./IndustrySelect";
 import type { Municipality, Store } from "../types";
 import { requestModeration } from "@/lib/moderation/client";
@@ -17,6 +18,9 @@ type Department = { id: number; name: string };
 
 const NUMBER_OF_PEOPLE_OPTIONS = ["1~3人", "4~6人", "7~9人", "10人以上"];
 const RECRUITING_OPTIONS = ["募集中", "募集していない", "不明"];
+// 月収（円）と忙しさのスライダー。どちらも 0 は「未入力」として扱い、投稿させない
+const INCOME_STEP = 5_000;
+const BUSYNESS_MAX = 10;
 
 function normalizeValueForSearch(value: string) {
   return value.replace(/\s/g, "").trim();
@@ -33,6 +37,45 @@ function RequirementBadge({ required }: { required: boolean }) {
     >
       {required ? "必須" : "任意"}
     </span>
+  );
+}
+
+// 任意項目の選択肢を横並びのボタンで表示する。選択中のボタンをもう一度押すと未選択（空文字）に戻る
+function ChoiceButtons({
+  label,
+  options,
+  value,
+  onChange,
+  columnsClassName,
+}: {
+  label: string;
+  options: string[];
+  value: string;
+  onChange: (value: string) => void;
+  columnsClassName: string;
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-bold text-[color:var(--muted-foreground)]">
+        {label} <RequirementBadge required={false} />
+      </p>
+      <div className={`grid gap-1.5 ${columnsClassName}`} role="group" aria-label={label}>
+        {options.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={value === option}
+            onClick={() => onChange(value === option ? "" : option)}
+            className="whitespace-nowrap rounded-lg border border-[color:var(--border)] bg-[color:var(--background)] px-1 py-2.5 text-xs font-bold transition-colors hover:border-[color:var(--primary)] aria-pressed:border-[color:var(--primary)] aria-pressed:bg-[color:var(--primary)] aria-pressed:text-white sm:text-sm"
+          >
+            {option}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-[color:var(--muted-foreground)]">
+        もう一度押すと取り消せます
+      </p>
+    </div>
   );
 }
 
@@ -65,11 +108,11 @@ export default function ReviewFormModal({
   const [industryId, setIndustryId] = useState("");
   const [rating, setRating] = useState(0);
   const [numberOfPeople, setNumberOfPeople] = useState("");
+  const [income, setIncome] = useState(0);
+  const [busyness, setBusyness] = useState(0);
   const [recruiting, setRecruiting] = useState("");
-  const [jobDescription, setJobDescription] = useState("");
   const [jobGap, setJobGap] = useState("");
   const [goodPoints, setGoodPoints] = useState("");
-  const [badPoints, setBadPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showRequiredErrors, setShowRequiredErrors] = useState(false);
@@ -100,12 +143,16 @@ export default function ReviewFormModal({
     void loadDepartments();
   }, []);
 
+  const incomeLabel = income === 0 ? "未入力" : formatIncome(income);
+  const busynessLabel = busyness === 0 ? "未入力" : `${busyness} / ${BUSYNESS_MAX}`;
   const normalizedStoreName = storeName.trim();
   const missingRequiredFields = {
     municipality: !municipalityId,
     store: !normalizedStoreName,
     industry: !industryId,
     rating: rating === 0,
+    income: income === 0,
+    busyness: busyness === 0,
   };
   const normalizedStoreSearchTerm = normalizeValueForSearch(storeName);
   const storesInMunicipality =
@@ -173,6 +220,8 @@ export default function ReviewFormModal({
       { id: "store-name", missing: missingRequiredFields.store },
       { id: "industry", missing: missingRequiredFields.industry },
       { id: "rating-1", missing: missingRequiredFields.rating },
+      { id: "income", missing: missingRequiredFields.income },
+      { id: "busyness", missing: missingRequiredFields.busyness },
     ].find(({ missing }) => missing);
     if (firstMissingField) {
       setSubmitError(null);
@@ -195,8 +244,6 @@ export default function ReviewFormModal({
       ...(willCreateStore ? { storeName: normalizedStoreName } : {}),
       ...(willCreateDepartment ? { departmentName: normalizedDepartmentName } : {}),
       goodPoints,
-      badPoints,
-      jobDescription,
       jobGap,
     };
 
@@ -313,10 +360,10 @@ export default function ReviewFormModal({
       store_id: storeId,
       stage_evaluation: rating,
       number_of_people: numberOfPeople || null,
-      job_description: jobDescription || null,
+      income,
+      busyness,
       job_gap: jobGap.trim() || null,
       good_points: goodPoints.trim() || null,
-      bad_points: badPoints.trim() || null,
       department_id: departmentId,
     });
 
@@ -506,6 +553,66 @@ export default function ReviewFormModal({
                 </p>
               )}
             </div>
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <label htmlFor="income" className="text-xs font-bold text-[color:var(--muted-foreground)]">
+                  月収 <RequirementBadge required />
+                </label>
+                <span className="text-sm font-bold">{incomeLabel}</span>
+              </div>
+              <input
+                id="income"
+                type="range"
+                min={0}
+                max={INCOME_MAX}
+                step={INCOME_STEP}
+                value={income}
+                aria-valuetext={incomeLabel}
+                aria-invalid={showRequiredErrors && missingRequiredFields.income}
+                aria-describedby={showRequiredErrors && missingRequiredFields.income ? "income-error" : undefined}
+                onChange={(e) => setIncome(Number(e.target.value))}
+                className="w-full cursor-pointer accent-[color:var(--primary)]"
+              />
+              <div className="flex justify-between text-xs text-[color:var(--muted-foreground)]">
+                <span>未入力</span>
+                <span>{formatIncome(INCOME_MAX)}</span>
+              </div>
+              {showRequiredErrors && missingRequiredFields.income && (
+                <p id="income-error" className="mt-1 text-xs font-medium text-red-600">
+                  月収を選択してください
+                </p>
+              )}
+            </div>
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <label htmlFor="busyness" className="text-xs font-bold text-[color:var(--muted-foreground)]">
+                  忙しさ <RequirementBadge required />
+                </label>
+                <span className="text-sm font-bold">{busynessLabel}</span>
+              </div>
+              <input
+                id="busyness"
+                type="range"
+                min={0}
+                max={BUSYNESS_MAX}
+                step={1}
+                value={busyness}
+                aria-valuetext={busynessLabel}
+                aria-invalid={showRequiredErrors && missingRequiredFields.busyness}
+                aria-describedby={showRequiredErrors && missingRequiredFields.busyness ? "busyness-error" : undefined}
+                onChange={(e) => setBusyness(Number(e.target.value))}
+                className="w-full cursor-pointer accent-[color:var(--primary)]"
+              />
+              <div className="flex justify-between text-xs text-[color:var(--muted-foreground)]">
+                <span>未入力</span>
+                <span>1: ひま 〜 10: とても忙しい</span>
+              </div>
+              {showRequiredErrors && missingRequiredFields.busyness && (
+                <p id="busyness-error" className="mt-1 text-xs font-medium text-red-600">
+                  忙しさを選択してください
+                </p>
+              )}
+            </div>
             <div className="border-t border-[color:var(--border)] pt-4">
               <p className="text-sm font-bold">任意項目</p>
             </div>
@@ -574,90 +681,15 @@ export default function ReviewFormModal({
               />
             </div>
             <div>
-              <label htmlFor="bad-points" className="mb-2 block text-xs font-bold text-[color:var(--muted-foreground)]">
-                よくなかったところ <RequirementBadge required={false} />
-              </label>
-              <textarea
-                id="bad-points"
-                rows={3}
-                maxLength={MODERATION_MAX_CHARS}
-                aria-invalid={flaggedFields.has("badPoints")}
-                placeholder="気になったことや大変だったこと"
-                value={badPoints}
-                onChange={(e) => {
-                  setBadPoints(e.target.value);
-                  setModerationIssues(null);
-                }}
-                className="w-full px-4 py-3 rounded-xl border border-[color:var(--border)] text-sm font-medium outline-none focus:border-[color:var(--primary)] aria-[invalid=true]:border-red-500 aria-[invalid=true]:focus:border-red-500 transition-colors bg-[color:var(--background)] resize-none"
-              />
-            </div>
-            <div>
-              <label htmlFor="number-of-people" className="mb-2 block text-xs font-bold text-[color:var(--muted-foreground)]">
-                大学生バイトの人数 <RequirementBadge required={false} />
-              </label>
-              <select
-                id="number-of-people"
-                value={numberOfPeople}
-                onChange={(e) => setNumberOfPeople(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-[color:var(--border)] text-sm font-medium outline-none focus:border-[color:var(--primary)] transition-colors bg-[color:var(--background)]"
-              >
-                <option value="">
-                  選択しない
-                </option>
-                {NUMBER_OF_PEOPLE_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="recruiting" className="mb-2 block text-xs font-bold text-[color:var(--muted-foreground)]">
-                求人募集状況 <RequirementBadge required={false} />
-              </label>
-              <select
-                id="recruiting"
-                value={recruiting}
-                onChange={(e) => setRecruiting(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-[color:var(--border)] text-sm font-medium outline-none focus:border-[color:var(--primary)] transition-colors bg-[color:var(--background)]"
-              >
-                <option value="">
-                  選択しない
-                </option>
-                {RECRUITING_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">
-                業務内容 <RequirementBadge required={false} />
-              </p>
-              <textarea
-                rows={3}
-                maxLength={MODERATION_MAX_CHARS}
-                aria-invalid={flaggedFields.has("jobDescription")}
-                placeholder="実際に担当した業務内容を教えてください"
-                value={jobDescription}
-                onChange={(e) => {
-                  setJobDescription(e.target.value);
-                  setModerationIssues(null);
-                }}
-                className="w-full px-4 py-3 rounded-xl border border-[color:var(--border)] text-sm font-medium outline-none focus:border-[color:var(--primary)] aria-[invalid=true]:border-red-500 aria-[invalid=true]:focus:border-red-500 transition-colors bg-[color:var(--background)] resize-none"
-              />
-            </div>
-            <div>
               <label htmlFor="job-gap" className="mb-2 block text-xs font-bold text-[color:var(--muted-foreground)]">
-                求人情報とのギャップ <RequirementBadge required={false} />
+                求人状況のギャップとよくなかったところ <RequirementBadge required={false} />
               </label>
               <textarea
                 id="job-gap"
                 rows={3}
                 maxLength={MODERATION_MAX_CHARS}
                 aria-invalid={flaggedFields.has("jobGap")}
-                placeholder="求人サイトの情報と実際の業務で感じた違いを教えてください"
+                placeholder="求人の情報と実際の違いや、気になったこと・大変だったことを教えてください"
                 value={jobGap}
                 onChange={(e) => {
                   setJobGap(e.target.value);
@@ -666,6 +698,20 @@ export default function ReviewFormModal({
                 className="w-full px-4 py-3 rounded-xl border border-[color:var(--border)] text-sm font-medium outline-none focus:border-[color:var(--primary)] aria-[invalid=true]:border-red-500 aria-[invalid=true]:focus:border-red-500 transition-colors bg-[color:var(--background)] resize-none"
               />
             </div>
+            <ChoiceButtons
+              label="大学生バイトの人数"
+              options={NUMBER_OF_PEOPLE_OPTIONS}
+              value={numberOfPeople}
+              onChange={setNumberOfPeople}
+              columnsClassName="grid-cols-4"
+            />
+            <ChoiceButtons
+              label="求人募集状況"
+              options={RECRUITING_OPTIONS}
+              value={recruiting}
+              onChange={setRecruiting}
+              columnsClassName="grid-cols-3"
+            />
             {moderationIssues && (
               <div
                 ref={moderationPanelRef}

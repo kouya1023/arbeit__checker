@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { formatIncome } from "@/lib/formatIncome";
 import { formatReviewDate } from "@/lib/formatReviewDate";
 import { THEME, outfit } from "../../../theme";
 import StarRating from "../../../components/StarRating";
@@ -12,6 +13,8 @@ type ReviewDetail = {
   rating: number;
   createdAt: string | null;
   numberOfPeople: string;
+  income: number | null;
+  busyness: number | null;
   departmentName: string | null;
   jobDescription: string;
   jobGap: string;
@@ -51,7 +54,7 @@ export default function ReviewDetailPage() {
 
       const { data, error } = await supabase
         .from("review")
-        .select("stage_evaluation, number_of_people, department_id, job_description, job_gap, good_points, bad_points, created_at")
+        .select("stage_evaluation, number_of_people, income, busyness, department_id, job_description, job_gap, good_points, bad_points, created_at")
         .eq("id", reviewId)
         .single();
 
@@ -82,6 +85,8 @@ export default function ReviewDetailPage() {
         rating: Number(data.stage_evaluation) || 0,
         createdAt: (data.created_at as string) ?? null,
         numberOfPeople: (data.number_of_people as string) ?? "",
+        income: (data.income as number | null) ?? null,
+        busyness: (data.busyness as number | null) ?? null,
         departmentName,
         jobDescription: (data.job_description as string) ?? "",
         jobGap: (data.job_gap as string) ?? "",
@@ -151,8 +156,12 @@ export default function ReviewDetailPage() {
               <p className="font-medium">{formatReviewDate(review.createdAt)}</p>
             </div>
             <div>
-              <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">大学生バイトの人数</p>
-              <p className="font-medium">{review.numberOfPeople || "不明"}</p>
+              <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">月収</p>
+              <p className="font-medium">{review.income === null ? "記載なし" : formatIncome(review.income)}</p>
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">忙しさ</p>
+              <p className="font-medium">{review.busyness === null ? "記載なし" : `${review.busyness} / 10`}</p>
             </div>
             <div>
               <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">部署</p>
@@ -160,24 +169,31 @@ export default function ReviewDetailPage() {
             </div>
             {review.goodPoints && (
               <div>
-                <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">よかったこと</p>
+                <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">よかったところ</p>
                 <p className="leading-relaxed whitespace-pre-wrap">{review.goodPoints}</p>
               </div>
             )}
+            <div>
+              <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">求人状況のギャップとよくなかったところ</p>
+              <p className="leading-relaxed whitespace-pre-wrap">{review.jobGap || "記載なし"}</p>
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">大学生バイトの人数</p>
+              <p className="font-medium">{review.numberOfPeople || "不明"}</p>
+            </div>
+            {/* 以下は投稿フォームから廃止した項目。過去の口コミに記載がある場合だけ表示する */}
             {review.badPoints && (
               <div>
-                <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">悪かったこと</p>
+                <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">よくなかったところ</p>
                 <p className="leading-relaxed whitespace-pre-wrap">{review.badPoints}</p>
               </div>
             )}
-            <div>
-              <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">業務内容</p>
-              <p className="leading-relaxed whitespace-pre-wrap">{review.jobDescription || "記載なし"}</p>
-            </div>
-            <div>
-              <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">求人情報とのギャップ</p>
-              <p className="leading-relaxed whitespace-pre-wrap">{review.jobGap || "記載なし"}</p>
-            </div>
+            {review.jobDescription && (
+              <div>
+                <p className="text-xs font-bold text-[color:var(--muted-foreground)] mb-2">業務内容</p>
+                <p className="leading-relaxed whitespace-pre-wrap">{review.jobDescription}</p>
+              </div>
+            )}
           </div>
         )}
       </section>
