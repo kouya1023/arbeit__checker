@@ -93,7 +93,7 @@ export default function StoreReviewListPage() {
       <header className="bg-[color:var(--secondary)]">
         <div className="max-w-6xl mx-auto px-5 py-4">
           <Link href="/" className="text-white/70 hover:text-white text-sm font-bold">
-            ← 店舗一覧に戻る
+            ← ホームへ
           </Link>
           <h1 className="text-white font-black text-2xl mt-2">{storeName ?? "口コミ一覧"}</h1>
           {storeName && (
