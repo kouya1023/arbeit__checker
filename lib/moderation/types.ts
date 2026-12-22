@@ -6,7 +6,7 @@ export const MODERATION_FIELD_LABELS = {
   goodPoints: "よかったところ",
   badPoints: "よくなかったところ",
   jobDescription: "業務内容",
-  jobGap: "求人情報とのギャップ",
+  jobGap: "求人状況のギャップとよくなかったところ",
 } as const;
 
 export type ModerationField = keyof typeof MODERATION_FIELD_LABELS;
