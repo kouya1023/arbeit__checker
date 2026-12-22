@@ -118,6 +118,8 @@ function HomeContent() {
   // プロフィール（バイト探し状況）。ゲストは対象外
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isGuest, setIsGuest] = useState(true);
+  // 管理者のときだけ、ヘッダーに「管理画面」を出す（判定は DB の is_admin()）
+  const [isAdmin, setIsAdmin] = useState(false);
   const [jobHunting, setJobHunting] = useState(false);
   const [preferredMunicipalityId, setPreferredMunicipalityId] = useState("");
   const [preferredIndustryId, setPreferredIndustryId] = useState("");
@@ -201,6 +203,9 @@ function HomeContent() {
       setCurrentUserId(user.id);
       setIsGuest(guest);
       if (guest) return;
+
+      // マイグレーション未適用などで失敗した場合は、管理者ではないものとして扱う
+      void supabase.rpc("is_admin").then(({ data }) => setIsAdmin(data === true));
 
       const { data } = await supabase
         .from("profile")
@@ -436,6 +441,14 @@ function HomeContent() {
             >
               口コミを書く
             </button>
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="bg-[color:var(--accent)] text-[color:var(--secondary)] text-sm font-bold px-4 py-1.5 rounded-full hover:opacity-90 transition-opacity"
+              >
+                管理画面
+              </Link>
+            )}
             {!isGuest && (
               <button
                 onClick={openProfileForm}
