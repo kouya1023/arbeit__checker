@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import IndustrySelect, { type Industry } from "./IndustrySelect";
 import type { Municipality, Store } from "../types";
+import { requestAddressLookup } from "@/lib/address/client";
 import { requestModeration } from "@/lib/moderation/client";
 import {
   MODERATION_FIELD_LABELS,
@@ -258,6 +259,9 @@ export default function ReviewFormModal({
         }
 
         storeId = Number(createdStore.id);
+        // 検閲を通った新しい店舗は、住所を調べて保存しておく（管理画面で人が確認する前提）。
+        // 結果は待たない。失敗しても投稿は続ける。
+        requestAddressLookup(storeId);
       }
     }
 
