@@ -24,12 +24,31 @@ export default function ReviewDetailPage() {
   const { storeId, reviewId } = params;
 
   const [review, setReview] = useState<ReviewDetail | null>(null);
+  const [storeName, setStoreName] = useState<string | null>(null);
+  const [municipalityName, setMunicipalityName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchReview() {
       setLoading(true);
+
+      // 店舗名・市町村名（ヘッダー表示・Indeedリンク用）
+      const { data: store } = await supabase
+        .from("store")
+        .select("name, munisipality_id")
+        .eq("id", storeId)
+        .maybeSingle();
+      setStoreName((store?.name as string) ?? null);
+      if (store?.munisipality_id !== null && store?.munisipality_id !== undefined) {
+        const { data: municipality } = await supabase
+          .from("municipality")
+          .select("name")
+          .eq("id", store.munisipality_id)
+          .maybeSingle();
+        setMunicipalityName((municipality?.name as string) ?? null);
+      }
+
       const { data, error } = await supabase
         .from("review")
         .select("stage_evaluation, number_of_people, department_id, job_description, job_gap, good_points, bad_points, created_at")
@@ -73,7 +92,7 @@ export default function ReviewDetailPage() {
     }
 
     fetchReview();
-  }, [reviewId]);
+  }, [reviewId, storeId]);
 
   return (
     <div
@@ -82,9 +101,28 @@ export default function ReviewDetailPage() {
     >
       <header className="bg-[color:var(--secondary)]">
         <div className="max-w-3xl mx-auto px-5 py-4">
-          <Link href={`/store/${storeId}`} className="text-white/70 hover:text-white text-sm font-bold">
-            ← 口コミ一覧に戻る
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link href="/" className="text-white/70 hover:text-white text-sm font-bold">
+              ← ホームへ
+            </Link>
+            <Link
+              href={`/store/${storeId}`}
+              className="text-white/70 hover:text-white text-sm font-bold"
+            >
+              ← この店舗の口コミ一覧
+            </Link>
+          </div>
+          <h1 className="text-white font-black text-2xl mt-2">{storeName ?? "口コミ詳細"}</h1>
+          {storeName && (
+            <a
+              href={`https://jp.indeed.com/jobs?q=${encodeURIComponent(storeName)}&l=${encodeURIComponent(`沖縄県${municipalityName ?? ""}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block mt-3 text-sm font-bold text-white bg-white/15 hover:bg-white/25 rounded-full px-4 py-1.5 transition-colors"
+            >
+              Indeedで求人を見る ↗
+            </a>
+          )}
         </div>
       </header>
 
